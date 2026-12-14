@@ -18,6 +18,14 @@ public class CheckoutServiceTest {
     PaymentService paymentService = new PaymentService();
     CheckoutService checkoutService = new CheckoutService(paymentService);
 
+    @EnumSource(CardType.class)
+    @ParameterizedTest
+    void testCheckoutOrder(CardType cardType) {
+        var orderDetailsVar = orderDetails(cardType);
+        var checkoutStatus = checkoutService.checkoutOrder(orderDetailsVar);
+        assertEquals(CheckOutStatus.SUCCESS, checkoutStatus);
+    }
+
     static OrderDetails orderDetails(CardType cardType) {
 
         var card = new Card("ABC", "7676709809809809",

@@ -11,15 +11,39 @@ import java.util.Map;
  */
 public class UnnamedVariables {
 
+    /**
+     * Slide 1 + 2: lambdas with unnamed parameters
+     * <ul>
+     *     <li>(value, _) -> we only care about the first parameter</li>
+     * </ul>
+     */
+    private static void demonstrateLambdaWithUnnamed() {
+        System.out.println("Slide 2: lambda parameters with unnamed variable");
+        Map<String, Integer> freq = Map.of("a", 1, "b", 2, "c", 3);
+        freq.forEach((k, _) -> System.out.println("key: " + k));
+    }
+
+    /**
+     * Using multiple unnamed variables in different contexts.
+     */
+    public static void demonstrateExceptionHandling() {
+        System.out.println("=== Multiple Unnamed Variables ===");
+        // Nested try-catch with multiple exceptions we don't care about
+        var operations = List.of("123", "divide", "10");
+        var intList = operations.stream()
+                .map(s -> getInteger(s))
+                // .map(UnnamedVariables::getInteger)
+                .toList();
+        System.out.println("Parsed integers: " + intList);
+    }
 
     private static Integer getInteger(String s) {
         try {
             return Integer.parseInt(s);
-        } catch (Exception e) {
+        } catch (Exception _) {
             System.out.println("Failed to parse: " + s);
             return null;
         }
     }
 
 }
-

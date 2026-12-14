@@ -4,6 +4,7 @@ import java.time.Month;
 import java.time.Year;
 
 public class DaysInMonth {
+    //old way
     public static int getDays(Month month, int year) {
         int noOfDays = 0;
         switch (month) {
@@ -26,4 +27,18 @@ public class DaysInMonth {
         return noOfDays;
 
     }
+    //new way
+    //switch expression is exhaustive, so all cases must be handled, otherwise compilation error will occur
+    public static int getDaysV2(Month month, int year) {
+        return switch (month) {
+            case SEPTEMBER, APRIL, JUNE, NOVEMBER -> 30;
+            case FEBRUARY -> {
+                IO.println("Checking if " + year + " is a leap year");
+                yield Year.isLeap(year) ? 29 : 28;
+            }
+            default -> 31;
+        };
+    }
+
+
 }
