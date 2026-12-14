@@ -34,7 +34,7 @@ public class StreamGatherersDemo {
      *
      * @param args command line arguments (not used)
      */
-    public static void main(String[] args) {
+    static void main(String[] args) {
         System.out.println("=== MovieDemo: Exploring Gatherer Functions ===\n");
 
         List<Movie> movies = createSampleMovies();
@@ -50,17 +50,19 @@ public class StreamGatherersDemo {
         demonstrateScan(movies);
 
         // sequentials vs mapconcurrent
-      //  demonstrateSequentialMap(movies);
-       // demonstrateMapConcurrent(movies);
+        demonstrateSequentialMap(movies);
+        demonstrateMapConcurrent(movies);
 
 
         //composite gatherers
+        demonstrateCompositeGatherers(movies);
 
         //simple custom gatherers
-        //demonstrateSimpleCustomGatherer(movies);
+        demonstrateSimpleCustomGatherer(movies);
 
         //Advanced custom gatherers
-       // demonstrateTraditionalGrouping(movies);
+        demonstrateCustomGathererImpl(movies);
+        demonstrateTraditionalGrouping(movies);
     }
 
     /**
@@ -80,7 +82,13 @@ public class StreamGatherersDemo {
      */
     private static void demonstrateWindowFixed(List<Movie> movies) {
         System.out.println("=== windowFixed(3) - Fixed-size windows ===");
-
+        movies.stream()
+                .gather(Gatherers.windowFixed(3))
+                .forEach(window -> {
+                    System.out.println("Window of 3 movies:");
+                    window.forEach(movie -> System.out.println("  - " + movie.title()));
+                    System.out.println();
+                });
     }
 
     /**
@@ -100,7 +108,14 @@ public class StreamGatherersDemo {
      */
     private static void demonstrateWindowSliding(List<Movie> movies) {
         System.out.println("=== windowSliding(2) - Sliding windows ===");
-
+        movies.stream()
+                .limit(5)
+                .gather(Gatherers.windowSliding(2))
+                .forEach(window -> {
+                    System.out.println("Sliding window:");
+                    window.forEach(movie -> System.out.println("  - " + movie.title()));
+                    System.out.println();
+                });
 
     }
 
@@ -127,7 +142,27 @@ public class StreamGatherersDemo {
      */
     private static void demonstrateFold(List<Movie> movies) {
         System.out.println("=== fold() - Folding operations ===");
+        Integer totalDuration = movies.stream()
+                .gather(Gatherers.fold(() -> 0, (acc, movie) -> acc + movie.duration()))
+                .findFirst()
+                .orElse(0);
 
+        Double totalRating = movies.stream()
+                .gather(Gatherers.fold(() -> 0.0, (acc, movie) -> acc + movie.rating()))
+                .findFirst()
+                .orElse(0.0);
+        double averageRating = movies.isEmpty() ? 0.0 : totalRating / movies.size();
+
+        String allTitles = movies.stream()
+                .gather(Gatherers.fold(
+                        () -> "",
+                        (acc, movie) -> acc.isEmpty() ? movie.title() : acc + ", " + movie.title()))
+                .findFirst()
+                .orElse("");
+
+        System.out.println("Total duration of all movies: " + totalDuration + " minutes");
+        System.out.println("Average rating: " + String.format("%.2f", averageRating));
+        System.out.println("All movie titles: " + allTitles);
 
         System.out.println();
     }
@@ -155,7 +190,18 @@ public class StreamGatherersDemo {
      */
     private static void demonstrateScan(List<Movie> movies) {
         System.out.println("=== scan() - Scanning operations ===");
+        movies.stream()
+                .gather(Gatherers.scan(() -> 0, (acc, movie) -> acc + movie.duration()))
+                .forEach(runningTotal -> System.out.println("Running total: " + runningTotal + " minutes"));
 
+        AtomicInteger ratingCount = new AtomicInteger(0);
+        movies.stream()
+                .gather(Gatherers.scan(() -> 0.0, (acc, movie) -> {
+                    int count = ratingCount.incrementAndGet();
+                    return (acc * (count - 1) + movie.rating()) / count;
+                }))
+                .forEach(runningAverage ->
+                        System.out.println("Running average: " + String.format("%.2f", runningAverage)));
 
         System.out.println();
     }
@@ -187,7 +233,21 @@ public class StreamGatherersDemo {
         System.out.println("=== mapConcurrent(2) - Concurrent processing ===");
 
         long startTime = System.currentTimeMillis();
+        movies.stream()
+                .gather(Gatherers.mapConcurrent(2, movie -> {
+                    try {
+                        Thread.sleep(100);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
 
+                    return Map.entry(
+                            movie.title(),
+                            "Processed: " + movie.genre() + " (" + movie.duration() + "min, " + movie.rating() + "★)"
+                    );
+                }))
+                .forEach(result ->
+                        System.out.println(result.getKey() + " -> " + result.getValue()));
 
         long endTime = System.currentTimeMillis();
         System.out.println("Concurrent processing time: " + (endTime - startTime) + "ms");
@@ -264,6 +324,20 @@ public class StreamGatherersDemo {
      */
     private static void demonstrateCompositeGatherers(List<Movie> movies) {
         System.out.println("=== Composite Gatherers - Chaining operations ===");
+        movies.stream()
+                .filter(movie -> movie.rating() >= 8.0)
+                .gather(Gatherers.windowFixed(2))
+                .gather(Gatherers.scan(
+                        () -> 0.0,
+                        (acc, window) -> window.stream()
+                                .mapToInt(Movie::duration)
+                                .average()
+                                .orElse(0.0)
+                ))
+                .forEach(windowAverageDuration ->
+                        System.out.println("High-rated movie window average duration: "
+                                + String.format("%.1f", windowAverageDuration)
+                                + " minutes"));
         System.out.println();
 
     }
@@ -293,6 +367,26 @@ public class StreamGatherersDemo {
      */
     private static void demonstrateSimpleCustomGatherer(List<Movie> movies) {
         System.out.println("=== Simple Custom Gatherer.of() - Filter & Transform ===");
+
+        Gatherer<Movie, Void, String> highRatedMovieSummary = Gatherer.of(
+                Gatherer.Integrator.ofGreedy((state, movie, downstream) -> {
+                    if (movie.rating() >= 8.5) {
+                        String summary = String.format("⭐ %s (%d) - %.1f★ [%s]",
+                                movie.title(),
+                                movie.getReleaseYear(),
+                                movie.rating(),
+                                movie.genre());
+                        downstream.push(summary);
+                    }
+                    return true;
+                })
+        );
+
+        movies.stream()
+                .gather(highRatedMovieSummary)
+                .forEach(summary -> System.out.println("  " + summary));
+
+        System.out.println();
 
         // Compare with traditional approach
         System.out.println("Traditional approach (for comparison):");
@@ -381,7 +475,28 @@ public class StreamGatherersDemo {
      */
     private static void demonstrateCustomGathererImpl(List<Movie> movies) {
         System.out.println("=== Custom Gatherer Implementation ===");
+        Gatherer<Movie, HashMap<String, List<Movie>>, Map.Entry<String, List<Movie>>> moviesByDecadeGatherer =
+                Gatherer.ofSequential(
+                        HashMap::new,
+                        (map, movie, downstream) -> {
+                            int decade = (movie.getReleaseYear() / 10) * 10;
+                            String decadeKey = decade + "s";
+                            map.computeIfAbsent(decadeKey, ignored -> new java.util.ArrayList<>()).add(movie);
+                            return true;
+                        },
+                        (map, downstream) -> map.entrySet().stream()
+                                .sorted(Map.Entry.comparingByKey())
+                                .forEach(downstream::push)
+                );
 
+        movies.stream()
+                .gather(moviesByDecadeGatherer)
+                .forEach(entry -> {
+                    System.out.println("Decade: " + entry.getKey());
+                    entry.getValue().forEach(movie ->
+                            System.out.println("  - " + movie.title() + " (" + movie.getReleaseYear() + ")"));
+                    System.out.println();
+                });
 
     }
 
